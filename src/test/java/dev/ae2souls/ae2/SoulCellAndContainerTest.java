@@ -54,8 +54,12 @@ class SoulCellAndContainerTest {
             assertEquals(expectedMaxSouls, cellInv.getAvailableStacks().get(SoulKey.INSTANCE));
 
             assertEquals(100L, cellInv.extract(SoulKey.INSTANCE, 100L, Actionable.MODULATE, SOURCE));
-            assertEquals(CellState.NOT_EMPTY, cellInv.getStatus());
+            assertEquals(CellState.TYPES_FULL, cellInv.getStatus());
             assertEquals(expectedMaxSouls - 100L, cellInv.getAvailableStacks().get(SoulKey.INSTANCE));
+
+            assertEquals(expectedMaxSouls - 100L,
+                    cellInv.extract(SoulKey.INSTANCE, expectedMaxSouls, Actionable.MODULATE, SOURCE));
+            assertEquals(CellState.EMPTY, cellInv.getStatus());
         }
     }
 

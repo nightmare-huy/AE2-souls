@@ -1,5 +1,7 @@
 package dev.ae2souls.test;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import com.buuz135.industrialforegoingsouls.IndustrialForegoingSouls;
 import com.buuz135.industrialforegoingsouls.block.SoulSurgeBlock;
 import com.buuz135.industrialforegoingsouls.block.tile.SoulLaserBaseBlockEntity;
@@ -259,11 +261,16 @@ public final class AE2SoulsGameTests {
         var storageBus = PartHelper.setPart(level, cableAbs, Direction.EAST, null, AEParts.STORAGE_BUS.asItem());
         check(storageBus != null, "Storage bus failed to attach");
 
-        var initialNetwork = getSoulNetwork(helper, pipe1Pos);
-        check(initialNetwork.getMaxSouls() == 8, "Expected 2-pipe network capacity 8, got " + initialNetwork.getMaxSouls());
-        initialNetwork.addSouls(level, 3);
-
+        var seeded = new AtomicBoolean(false);
         helper.succeedWhen(() -> {
+            if (!seeded.get()) {
+                var initialNetwork = getSoulNetwork(helper, pipe1Pos);
+                check(initialNetwork.getMaxSouls() == 8,
+                        "Expected 2-pipe network capacity 8, got " + initialNetwork.getMaxSouls());
+                initialNetwork.addSouls(level, 3);
+                seeded.set(true);
+            }
+
             var grid = storageBus.getMainNode().getGrid();
             check(grid != null && storageBus.getMainNode().isOnline(), "Storage bus grid offline");
 

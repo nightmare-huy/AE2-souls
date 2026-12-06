@@ -170,6 +170,11 @@ public final class AE2SoulsScreenshotMod {
             return;
         }
 
+        if (mc.level != null) {
+            mc.getToasts().clear();
+            mc.gui.getChat().clearMessages(false);
+        }
+
         if (this.pendingCaptureName != null) {
             return;
         }
@@ -237,6 +242,9 @@ public final class AE2SoulsScreenshotMod {
     }
 
     private void scheduleCapture(String fileName, int delayFrames) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.getToasts().clear();
+        mc.gui.getChat().clearMessages(false);
         this.pendingCaptureName = fileName;
         this.pendingCaptureDelayFrames = delayFrames;
     }
@@ -476,11 +484,12 @@ public final class AE2SoulsScreenshotMod {
             laserBase.useSoul(-640);
         }
 
-        // Populate player hotbar with our 6 items
+        // Populate player hotbar with our 6 items while keeping selected slot 8 empty so hand doesn't block world view
         for (int i = 0; i < displayItems.size(); i++) {
             player.getInventory().setItem(i, displayItems.get(i).copy());
         }
-        player.getInventory().selected = 5;
+        player.getInventory().selected = 8;
+        player.getInventory().setChanged();
 
         // Calculate ideal 3/4 isometric-like camera position looking at the entire showcase
         this.camX = cx + 2.0;
@@ -553,7 +562,7 @@ public final class AE2SoulsScreenshotMod {
                 mc.options.operatorItemsTab().get());
         mc.setScreen(creativeScreen);
         selectCreativeTab(creativeScreen, AE2SoulsCreativeTab.MAIN.get());
-        moveCursorToGui(mc, 4, 4);
+        moveCursorToGui(mc, mc.getWindow().getGuiScaledWidth() / 2.0, 4.0);
         transition(Phase.CAPTURE_CREATIVE_TAB);
     }
 
@@ -562,7 +571,7 @@ public final class AE2SoulsScreenshotMod {
             return;
         }
         if (this.phaseTicks == 2) {
-            moveCursorToGui(mc, 4, 4);
+            moveCursorToGui(mc, mc.getWindow().getGuiScaledWidth() / 2.0, 4.0);
         }
         if (this.phaseTicks < 4) {
             return;
@@ -616,9 +625,9 @@ public final class AE2SoulsScreenshotMod {
             return;
         }
         if (mc.screen instanceof MEStorageScreen<?> terminalScreen && this.phaseTicks >= 12) {
-            // First terminal slot position in AE2 TerminalStyle is (7, 17) inside GUI
+            // First terminal slot position in AE2 TerminalStyle is (7, 17); hover near bottom of slot so tooltip doesn't cover the header
             double gx = terminalScreen.getGuiLeft() + 7.0 + 8.0;
-            double gy = terminalScreen.getGuiTop() + 17.0 + 8.0;
+            double gy = terminalScreen.getGuiTop() + 17.0 + 14.0;
             moveCursorToGui(mc, gx, gy);
             transition(Phase.CAPTURE_TERMINAL_SCREEN);
         }
@@ -638,6 +647,11 @@ public final class AE2SoulsScreenshotMod {
             MinecraftServer server = Objects.requireNonNull(mc.getSingleplayerServer());
             server.execute(() -> {
                 ServerPlayer sp = server.getPlayerList().getPlayers().get(0);
+                if (sp.containerMenu instanceof CraftingMenu prevMenu) {
+                    for (int i = 1; i <= 9; i++) {
+                        prevMenu.getSlot(i).set(ItemStack.EMPTY);
+                    }
+                }
                 sp.closeContainer();
                 ServerLevel level = server.overworld();
                 sp.openMenu(new SimpleMenuProvider(

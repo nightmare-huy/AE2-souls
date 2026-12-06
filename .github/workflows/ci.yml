@@ -8,6 +8,10 @@ on:
     branches:
       - '*'
 
+permissions:
+  contents: read
+  checks: write
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -29,19 +33,76 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Generate data
-        run: ./gradlew runData --no-daemon
+        run: ./gradlew runData --no-daemon 2>&1 | tee /tmp/ci-rundata.log; exit ${PIPESTATUS[0]}
 
       - name: Verify generated resources
         run: test -d ./src/generated/resources/assets/ae2souls && test -d ./src/generated/resources/data/ae2souls
 
       - name: Run unit tests
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test --no-daemon --info 2>&1 | tee /tmp/ci-test.log; exit ${PIPESTATUS[0]}
 
       - name: Run NeoForge GameTests
-        run: ./gradlew runGametest --no-daemon
+        run: ./gradlew runGametest --no-daemon 2>&1 | tee /tmp/ci-gametest.log; exit ${PIPESTATUS[0]}
 
       - name: Build mod jar
-        run: ./gradlew build --no-daemon -x test
+        run: ./gradlew build --no-daemon -x test 2>&1 | tee /tmp/ci-build.log; exit ${PIPESTATUS[0]}
+
+      - name: Publish CI diagnostics check run
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, urllib.request
+
+          sections = []
+          for name, path in [
+              ("runData", "/tmp/ci-rundata.log"),
+              ("test", "/tmp/ci-test.log"),
+              ("runGametest", "/tmp/ci-gametest.log"),
+              ("build", "/tmp/ci-build.log"),
+          ]:
+              if os.path.exists(path):
+                  with open(path, "r", errors="replace") as f:
+                      txt = f.read()
+                  sections.append(f"## {name}\n```\n{txt[-8000:]}\n```")
+
+          for xml in sorted(glob.glob("build/test-results/test/TEST-*.xml")):
+              with open(xml, "r", errors="replace") as f:
+                  sections.append(f"## {xml}\n```xml\n{f.read()[:6000]}\n```")
+
+          if os.path.exists("build/gametest/logs/latest.log"):
+              with open("build/gametest/logs/latest.log", "r", errors="replace") as f:
+                  sections.append(f"## gametest latest.log\n```\n{f.read()[-8000:]}\n```")
+
+          body_text = "\n\n".join(sections)[:60000]
+          payload = json.dumps({
+              "name": "CI Diagnostics",
+              "head_sha": os.environ["GITHUB_SHA"],
+              "status": "completed",
+              "conclusion": "neutral",
+              "output": {
+                  "title": "CI Step Logs & Test Results",
+                  "summary": "Captured logs from Gradle runData, test, runGametest, and build.",
+                  "text": body_text,
+              },
+          }).encode("utf-8")
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/check-runs",
+              data=payload,
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              print("Published CI Diagnostics:", resp.status)
+          PY
 
       - name: Upload build & test artifacts
         if: always()

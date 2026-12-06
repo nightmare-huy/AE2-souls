@@ -60,7 +60,7 @@ jobs:
       - name: Verify and optimize captured screenshots
         run: |
           ls -lh build/screenshots/
-          for f in 01_world_showcase.png 02_creative_tab.png 03_me_drive.png 04_me_terminal.png 05_recipe_housing.png 06_recipe_cell_256k.png; do
+          for f in 01_world_showcase.png 02_creative_tab.png 03_me_drive.png 04_me_terminal.png 05_recipe_cell_16k.png 06_recipe_cell_256k_dissolution.png; do
             test -s "build/screenshots/$f"
           done
           optipng -o2 build/screenshots/*.png

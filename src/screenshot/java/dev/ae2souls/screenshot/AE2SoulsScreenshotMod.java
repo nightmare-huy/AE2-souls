@@ -9,13 +9,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-import com.buuz135.industrial.utils.IndustrialTags;
+import com.buuz135.industrial.block.core.tile.DissolutionChamberTile;
+import com.buuz135.industrial.module.ModuleCore;
 import com.buuz135.industrialforegoingsouls.IndustrialForegoingSouls;
 import com.buuz135.industrialforegoingsouls.block.SoulSurgeBlock;
 import com.buuz135.industrialforegoingsouls.block.tile.SoulLaserBaseBlockEntity;
 import com.buuz135.industrialforegoingsouls.block_network.SoulNetwork;
 import com.hrznstudio.titanium.block.RotatableBlock;
 import com.hrznstudio.titanium.block_network.NetworkManager;
+import com.hrznstudio.titanium.client.screen.container.BasicAddonScreen;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import org.slf4j.Logger;
@@ -29,16 +31,13 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,6 +45,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.GlowItemFrame;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -53,7 +53,6 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -68,6 +67,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.gui.CreativeTabsScreenPage;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 
 import appeng.api.config.Actionable;
 import appeng.api.parts.PartHelper;
@@ -111,10 +112,10 @@ public final class AE2SoulsScreenshotMod {
         CAPTURE_DRIVE_SCREEN,
         OPEN_TERMINAL_SCREEN,
         CAPTURE_TERMINAL_SCREEN,
-        OPEN_RECIPE_HOUSING,
-        CAPTURE_RECIPE_HOUSING,
-        OPEN_RECIPE_CELL_256K,
-        CAPTURE_RECIPE_CELL_256K,
+        OPEN_RECIPE_16K,
+        CAPTURE_RECIPE_16K,
+        OPEN_RECIPE_256K_DISSOLUTION,
+        CAPTURE_RECIPE_256K_DISSOLUTION,
         DONE
     }
 
@@ -125,6 +126,7 @@ public final class AE2SoulsScreenshotMod {
     private boolean sceneBuilt = false;
 
     private BlockPos sceneCenter;
+    private BlockPos dissolutionPos;
     private BlockPos drivePos;
     private BlockPos terminalCablePos;
     private BlockPos craftingTablePos;
@@ -203,10 +205,10 @@ public final class AE2SoulsScreenshotMod {
             case CAPTURE_DRIVE_SCREEN -> handleCaptureDriveScreen(mc);
             case OPEN_TERMINAL_SCREEN -> handleOpenTerminalScreen(mc);
             case CAPTURE_TERMINAL_SCREEN -> handleCaptureTerminalScreen(mc);
-            case OPEN_RECIPE_HOUSING -> handleOpenRecipe(mc, true, Phase.CAPTURE_RECIPE_HOUSING);
-            case CAPTURE_RECIPE_HOUSING -> handleCaptureRecipe(mc, "05_recipe_housing.png", Phase.OPEN_RECIPE_CELL_256K);
-            case OPEN_RECIPE_CELL_256K -> handleOpenRecipe(mc, false, Phase.CAPTURE_RECIPE_CELL_256K);
-            case CAPTURE_RECIPE_CELL_256K -> handleCaptureRecipe(mc, "06_recipe_cell_256k.png", Phase.DONE);
+            case OPEN_RECIPE_16K -> handleOpenRecipe16k(mc);
+            case CAPTURE_RECIPE_16K -> handleCaptureSimple(mc, "05_recipe_cell_16k.png", Phase.OPEN_RECIPE_256K_DISSOLUTION);
+            case OPEN_RECIPE_256K_DISSOLUTION -> handleOpenDissolution256k(mc);
+            case CAPTURE_RECIPE_256K_DISSOLUTION -> handleCaptureSimple(mc, "06_recipe_cell_256k_dissolution.png", Phase.DONE);
             case DONE -> finishSuccessfully(mc);
             default -> {
             }
@@ -421,7 +423,8 @@ public final class AE2SoulsScreenshotMod {
         }
 
         // Machine line along z = cz, y = baseY + 1:
-        // [Creative Energy Cell] [ME Controller] [ME Drive] [Cable+Terminal] [Cable+StorageBus] [Soul Pipe] [Soul Pipe + Surge above] [Soul Laser Base]
+        // [Dissolution Chamber] [Creative Energy Cell] [ME Controller] [ME Drive] [Cable+Terminal] [Cable+StorageBus] [Soul Pipe] [Soul Pipe + Surge above] [Soul Laser Base]
+        this.dissolutionPos = new BlockPos(cx - 4, baseY + 1, cz);
         BlockPos energyPos = new BlockPos(cx - 3, baseY + 1, cz);
         BlockPos controllerPos = new BlockPos(cx - 2, baseY + 1, cz);
         this.drivePos = new BlockPos(cx - 1, baseY + 1, cz);
@@ -432,6 +435,10 @@ public final class AE2SoulsScreenshotMod {
         BlockPos surgePos = new BlockPos(cx + 3, baseY + 2, cz);
         BlockPos laserPos = new BlockPos(cx + 4, baseY + 1, cz);
 
+        var dissolutionState = ModuleCore.DISSOLUTION_CHAMBER.getBlock()
+                .defaultBlockState()
+                .setValue(RotatableBlock.FACING_HORIZONTAL, Direction.SOUTH);
+        level.setBlock(this.dissolutionPos, dissolutionState, 3);
         level.setBlock(energyPos, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
         level.setBlock(controllerPos, AEBlocks.CONTROLLER.block().defaultBlockState(), 3);
 
@@ -491,11 +498,11 @@ public final class AE2SoulsScreenshotMod {
         player.getInventory().selected = 8;
         player.getInventory().setChanged();
 
-        // Calculate ideal 3/4 isometric-like camera position looking at the entire showcase
-        this.camX = cx + 2.0;
+        // Calculate ideal 3/4 isometric-like camera position looking at the entire showcase (including Dissolution Chamber)
+        this.camX = cx + 1.8;
         this.camY = baseY + 3.25;
-        this.camZ = cz + 7.2;
-        double targetX = cx + 0.5;
+        this.camZ = cz + 7.7;
+        double targetX = cx + 0.2;
         double targetY = baseY + 2.15;
         double targetZ = cz - 0.4;
         double dx = targetX - this.camX;
@@ -635,42 +642,33 @@ public final class AE2SoulsScreenshotMod {
 
     private void handleCaptureTerminalScreen(Minecraft mc) {
         if (this.phaseTicks >= 4) {
-            transition(Phase.OPEN_RECIPE_HOUSING);
+            transition(Phase.OPEN_RECIPE_16K);
             scheduleCapture("04_me_terminal.png", 4);
         }
     }
 
-    private void handleOpenRecipe(Minecraft mc, boolean housingOnly, Phase nextPhase) {
+    private void handleOpenRecipe16k(Minecraft mc) {
         if (!this.phaseActionDispatched) {
             this.phaseActionDispatched = true;
             mc.setScreen(null);
             MinecraftServer server = Objects.requireNonNull(mc.getSingleplayerServer());
             server.execute(() -> {
                 ServerPlayer sp = server.getPlayerList().getPlayers().get(0);
-                if (sp.containerMenu instanceof CraftingMenu prevMenu) {
-                    for (int i = 1; i <= 9; i++) {
-                        prevMenu.getSlot(i).set(ItemStack.EMPTY);
-                    }
-                }
                 sp.closeContainer();
                 ServerLevel level = server.overworld();
                 sp.openMenu(new SimpleMenuProvider(
                         (id, inv, p) -> new CraftingMenu(id, inv, ContainerLevelAccess.create(level, this.craftingTablePos)),
                         Component.translatable("container.crafting")));
                 if (sp.containerMenu instanceof CraftingMenu menu) {
-                    Item plastic = resolvePlasticItem();
-                    Item quartzGlass = AEBlocks.QUARTZ_GLASS.asItem();
-                    menu.getSlot(1).set(new ItemStack(quartzGlass));
-                    menu.getSlot(2).set(new ItemStack(Items.REDSTONE));
-                    menu.getSlot(3).set(new ItemStack(quartzGlass));
-                    menu.getSlot(4).set(new ItemStack(Items.REDSTONE));
-                    menu.getSlot(5).set(housingOnly
-                            ? ItemStack.EMPTY
-                            : new ItemStack(AEItems.CELL_COMPONENT_256K.asItem()));
-                    menu.getSlot(6).set(new ItemStack(Items.REDSTONE));
-                    menu.getSlot(7).set(new ItemStack(plastic));
-                    menu.getSlot(8).set(new ItemStack(Items.ECHO_SHARD));
-                    menu.getSlot(9).set(new ItemStack(plastic));
+                    menu.getSlot(1).set(new ItemStack(ModuleCore.PLASTIC.get()));
+                    menu.getSlot(2).set(new ItemStack(ModuleCore.SIMPLE.get()));
+                    menu.getSlot(3).set(new ItemStack(ModuleCore.PLASTIC.get()));
+                    menu.getSlot(4).set(new ItemStack(ModuleCore.DIAMOND_GEAR.get()));
+                    menu.getSlot(5).set(new ItemStack(AEItems.CELL_COMPONENT_16K.asItem()));
+                    menu.getSlot(6).set(new ItemStack(ModuleCore.DIAMOND_GEAR.get()));
+                    menu.getSlot(7).set(new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()));
+                    menu.getSlot(8).set(new ItemStack(AE2SoulsItems.SOUL_CELL_HOUSING.get()));
+                    menu.getSlot(9).set(new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()));
                     menu.slotsChanged(menu.getSlot(1).container);
                     menu.broadcastChanges();
                 }
@@ -684,11 +682,79 @@ public final class AE2SoulsScreenshotMod {
             double gx = craftingScreen.getGuiLeft() + resultSlot.x + 8.0;
             double gy = craftingScreen.getGuiTop() + resultSlot.y + 8.0;
             moveCursorToGui(mc, gx, gy);
-            transition(nextPhase);
+            transition(Phase.CAPTURE_RECIPE_16K);
         }
     }
 
-    private void handleCaptureRecipe(Minecraft mc, String fileName, Phase nextPhase) {
+    private void handleOpenDissolution256k(Minecraft mc) {
+        if (!this.phaseActionDispatched) {
+            this.phaseActionDispatched = true;
+            mc.setScreen(null);
+            MinecraftServer server = Objects.requireNonNull(mc.getSingleplayerServer());
+            server.execute(() -> {
+                ServerPlayer sp = server.getPlayerList().getPlayers().get(0);
+                if (sp.containerMenu instanceof CraftingMenu prevMenu) {
+                    for (int i = 1; i <= 9; i++) {
+                        prevMenu.getSlot(i).set(ItemStack.EMPTY);
+                    }
+                }
+                sp.closeContainer();
+                ServerLevel level = server.overworld();
+                if (level.getBlockEntity(this.dissolutionPos) instanceof DissolutionChamberTile tile) {
+                    var fluidHandler = tile.getFluidHandler(Direction.UP);
+                    if (fluidHandler != null) {
+                        fluidHandler.fill(
+                                new FluidStack(ModuleCore.ETHER.getSourceFluid().get(), 4000),
+                                IFluidHandler.FluidAction.EXECUTE);
+                    }
+                    var itemHandler = tile.getItemHandler(Direction.UP);
+                    if (itemHandler != null) {
+                        var inputs = List.of(
+                                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()),
+                                new ItemStack(ModuleCore.SUPREME.get()),
+                                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()),
+                                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                                new ItemStack(ModuleCore.DIAMOND_GEAR.get()),
+                                new ItemStack(AE2SoulsItems.SOUL_CELL_HOUSING.get()),
+                                new ItemStack(AEItems.CELL_COMPONENT_256K.asItem()));
+                        for (int i = 0; i < inputs.size(); i++) {
+                            itemHandler.insertItem(i, inputs.get(i), false);
+                        }
+                    }
+                    for (var handler : tile.getMultiInventoryComponent().getInventoryHandlers()) {
+                        if ("output".equals(handler.getName())) {
+                            handler.setStackInSlot(0, new ItemStack(AE2SoulsItems.SOUL_STORAGE_CELL_256K.get()));
+                            break;
+                        }
+                    }
+                    tile.getEnergyStorage().receiveEnergy(10000, false);
+                    tile.setChanged();
+                    tile.markForUpdate();
+                    tile.openGui(sp);
+                }
+            });
+            return;
+        }
+        if (mc.screen instanceof BasicAddonScreen basicScreen && this.phaseTicks >= 8) {
+            Slot outputSlot = null;
+            for (Slot slot : basicScreen.getMenu().slots) {
+                if (!(slot.container instanceof Inventory)
+                        && slot.getItem().is(AE2SoulsItems.SOUL_STORAGE_CELL_256K.get())) {
+                    outputSlot = slot;
+                    break;
+                }
+            }
+            if (outputSlot != null) {
+                double gx = basicScreen.getGuiLeft() + outputSlot.x + 8.0;
+                double gy = basicScreen.getGuiTop() + outputSlot.y + 8.0;
+                moveCursorToGui(mc, gx, gy);
+                transition(Phase.CAPTURE_RECIPE_256K_DISSOLUTION);
+            }
+        }
+    }
+
+    private void handleCaptureSimple(Minecraft mc, String fileName, Phase nextPhase) {
         if (this.phaseTicks >= 4) {
             transition(nextPhase);
             scheduleCapture(fileName, 4);
@@ -719,6 +785,7 @@ public final class AE2SoulsScreenshotMod {
             return;
         }
         mc.options.hideGui = false;
+        mc.player.getInventory().selected = 8;
         double feetY = this.camY - mc.player.getEyeHeight();
         mc.player.getAbilities().flying = true;
         mc.player.absMoveTo(this.camX, feetY, this.camZ, this.camYaw, this.camPitch);
@@ -726,14 +793,6 @@ public final class AE2SoulsScreenshotMod {
         mc.player.setYBodyRot(this.camYaw);
         mc.player.yRotO = this.camYaw;
         mc.player.xRotO = this.camPitch;
-    }
-
-    private static Item resolvePlasticItem() {
-        var tag = BuiltInRegistries.ITEM.getTag(IndustrialTags.Items.PLASTIC);
-        if (tag.isPresent() && tag.get().size() > 0) {
-            return tag.get().get(0).value();
-        }
-        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("industrialforegoing", "plastic"));
     }
 
     @SuppressWarnings("unchecked")

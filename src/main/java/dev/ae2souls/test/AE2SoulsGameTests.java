@@ -1,7 +1,10 @@
 package dev.ae2souls.test;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.buuz135.industrial.block.core.tile.DissolutionChamberTile;
+import com.buuz135.industrial.module.ModuleCore;
 import com.buuz135.industrialforegoingsouls.IndustrialForegoingSouls;
 import com.buuz135.industrialforegoingsouls.block.SoulSurgeBlock;
 import com.buuz135.industrialforegoingsouls.block.tile.SoulLaserBaseBlockEntity;
@@ -17,7 +20,12 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import appeng.api.config.Actionable;
@@ -363,6 +371,141 @@ public final class AE2SoulsGameTests {
             check(network.getSoulAmount() == 4,
                     "Expected creative cell export to fill soul pipe to 4, got " + network.getSoulAmount());
         });
+    }
+
+    @GameTest(templateNamespace = AE2Souls.MOD_ID, template = TEMPLATE, timeoutTicks = 900)
+    public static void dissolutionChamberCraftsHousingAnd256kCell(GameTestHelper helper) {
+        buildStoneFloor(helper);
+
+        var housingPos = new BlockPos(2, 1, 2);
+        var cell256kPos = new BlockPos(5, 1, 2);
+        helper.setBlock(housingPos, ModuleCore.DISSOLUTION_CHAMBER.getBlock());
+        helper.setBlock(cell256kPos, ModuleCore.DISSOLUTION_CHAMBER.getBlock());
+
+        var housingTile = (DissolutionChamberTile) helper.getBlockEntity(housingPos);
+        var cell256kTile = (DissolutionChamberTile) helper.getBlockEntity(cell256kPos);
+
+        // Seed Pink Slime and 8 inputs for ME Soul Cell Housing
+        var housingFluid = housingTile.getFluidHandler(Direction.UP);
+        check(housingFluid != null, "Housing Dissolution Chamber fluid handler missing");
+        check(housingFluid.fill(new FluidStack(ModuleCore.PINK_SLIME.getSourceFluid().get(), 500),
+                IFluidHandler.FluidAction.EXECUTE) == 500, "Failed to fill Pink Slime");
+        housingTile.getEnergyStorage().receiveEnergy(10000, false);
+
+        var housingInputs = List.of(
+                new ItemStack(AEBlocks.QUARTZ_GLASS.asItem()),
+                new ItemStack(ModuleCore.PLASTIC.get()),
+                new ItemStack(AEBlocks.QUARTZ_GLASS.asItem()),
+                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                new ItemStack(IndustrialForegoingSouls.SOUL_PIPE_BLOCK.block().get()),
+                new ItemStack(ModuleCore.SIMPLE.get()),
+                new ItemStack(IndustrialForegoingSouls.SOUL_PIPE_BLOCK.block().get()));
+        var housingItems = housingTile.getItemHandler(Direction.UP);
+        check(housingItems != null, "Housing Dissolution Chamber item handler missing");
+        for (int i = 0; i < housingInputs.size(); i++) {
+            check(housingItems.insertItem(i, housingInputs.get(i), false).isEmpty(),
+                    "Failed to insert housing input slot " + i);
+        }
+
+        // Seed Ether Gas and 8 inputs for 256k ME Soul Storage Cell
+        var cell256kFluid = cell256kTile.getFluidHandler(Direction.UP);
+        check(cell256kFluid != null, "256k Dissolution Chamber fluid handler missing");
+        check(cell256kFluid.fill(new FluidStack(ModuleCore.ETHER.getSourceFluid().get(), 500),
+                IFluidHandler.FluidAction.EXECUTE) == 500, "Failed to fill Ether Gas");
+        cell256kTile.getEnergyStorage().receiveEnergy(10000, false);
+
+        var cell256kInputs = List.of(
+                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()),
+                new ItemStack(ModuleCore.SUPREME.get()),
+                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()),
+                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                new ItemStack(ModuleCore.PINK_SLIME_INGOT.get()),
+                new ItemStack(ModuleCore.DIAMOND_GEAR.get()),
+                new ItemStack(AE2SoulsItems.SOUL_CELL_HOUSING.get()),
+                new ItemStack(AEItems.CELL_COMPONENT_256K.asItem()));
+        var cell256kItems = cell256kTile.getItemHandler(Direction.UP);
+        check(cell256kItems != null, "256k Dissolution Chamber item handler missing");
+        for (int i = 0; i < cell256kInputs.size(); i++) {
+            check(cell256kItems.insertItem(i, cell256kInputs.get(i), false).isEmpty(),
+                    "Failed to insert 256k input slot " + i);
+        }
+
+        helper.succeedWhen(() -> {
+            housingTile.getEnergyStorage().receiveEnergy(5000, false);
+            cell256kTile.getEnergyStorage().receiveEnergy(5000, false);
+
+            boolean housingDone = hasOutputItem(housingItems, AE2SoulsItems.SOUL_CELL_HOUSING.get());
+            boolean cell256kDone = hasOutputItem(cell256kItems, AE2SoulsItems.SOUL_STORAGE_CELL_256K.get());
+            check(housingDone, "Dissolution Chamber has not crafted Soul Cell Housing yet");
+            check(cell256kDone, "Dissolution Chamber has not crafted 256k Soul Cell yet");
+        });
+    }
+
+    @GameTest(templateNamespace = AE2Souls.MOD_ID, template = TEMPLATE, timeoutTicks = 40)
+    public static void tieredIfRecipesMatchAndCheapBypassRejected(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var recipeManager = level.getRecipeManager();
+        var access = level.registryAccess();
+
+        // 16k recipe requires Plastic, Simple Frame, Diamond Gear, 16k Component, Soul Surge, and Soul Cell Housing
+        var recipe16kInput = CraftingInput.of(3, 3, List.of(
+                new ItemStack(ModuleCore.PLASTIC.get()),
+                new ItemStack(ModuleCore.SIMPLE.get()),
+                new ItemStack(ModuleCore.PLASTIC.get()),
+                new ItemStack(ModuleCore.DIAMOND_GEAR.get()),
+                new ItemStack(AEItems.CELL_COMPONENT_16K.asItem()),
+                new ItemStack(ModuleCore.DIAMOND_GEAR.get()),
+                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()),
+                new ItemStack(AE2SoulsItems.SOUL_CELL_HOUSING.get()),
+                new ItemStack(IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get())));
+        var match16k = recipeManager.getRecipeFor(RecipeType.CRAFTING, recipe16kInput, level);
+        check(match16k.isPresent(), "Expected 16k tiered IF recipe to match");
+        check(match16k.get().value().assemble(recipe16kInput, access).is(AE2SoulsItems.SOUL_STORAGE_CELL_16K.get()),
+                "Expected 16k recipe output to be SOUL_STORAGE_CELL_16K");
+
+        // Old cheap housing recipe (Quartz Glass + Redstone + Plastic + Echo Shard) must not match
+        var oldCheapHousing = CraftingInput.of(3, 3, List.of(
+                new ItemStack(AEBlocks.QUARTZ_GLASS.asItem()),
+                new ItemStack(Items.REDSTONE),
+                new ItemStack(AEBlocks.QUARTZ_GLASS.asItem()),
+                new ItemStack(Items.REDSTONE),
+                ItemStack.EMPTY,
+                new ItemStack(Items.REDSTONE),
+                new ItemStack(ModuleCore.PLASTIC.get()),
+                new ItemStack(Items.ECHO_SHARD),
+                new ItemStack(ModuleCore.PLASTIC.get())));
+        check(recipeManager.getRecipeFor(RecipeType.CRAFTING, oldCheapHousing, level).isEmpty(),
+                "Old cheap housing recipe must not match");
+
+        // Shapeless housing + 256k component must not bypass Dissolution Chamber
+        var shapelessBypass = CraftingInput.of(2, 1, List.of(
+                new ItemStack(AE2SoulsItems.SOUL_CELL_HOUSING.get()),
+                new ItemStack(AEItems.CELL_COMPONENT_256K.asItem())));
+        check(recipeManager.getRecipeFor(RecipeType.CRAFTING, shapelessBypass, level).isEmpty(),
+                "Shapeless housing + 256k component bypass must not match");
+
+        // 1k cell + 256k component upgrade bypass must not match
+        var upgradeBypass = CraftingInput.of(2, 1, List.of(
+                new ItemStack(AE2SoulsItems.SOUL_STORAGE_CELL_1K.get()),
+                new ItemStack(AEItems.CELL_COMPONENT_256K.asItem())));
+        check(recipeManager.getRecipeFor(RecipeType.CRAFTING, upgradeBypass, level).isEmpty(),
+                "StorageCellUpgradeRecipe bypass from 1k to 256k must not match");
+
+        // Disassembly of 256k cell into housing + component still exists
+        check(recipeManager.byKey(AE2Souls.id("cell_upgrade/soul_storage_cell_256k")).isPresent(),
+                "Expected 256k disassembly recipe to remain registered");
+
+        helper.succeed();
+    }
+
+    private static boolean hasOutputItem(net.neoforged.neoforge.items.IItemHandler handler, net.minecraft.world.item.Item item) {
+        for (int slot = 8; slot < handler.getSlots(); slot++) {
+            if (handler.getStackInSlot(slot).is(item)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void buildStoneFloor(GameTestHelper helper) {

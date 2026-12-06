@@ -1,0 +1,132 @@
+plugins {
+    id("java-library")
+    id("eclipse")
+    id("idea")
+    id("net.neoforged.moddev") version "2.0.78"
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = "ModMaven"
+        url = uri("https://modmaven.dev/")
+    }
+    maven {
+        name = "Jared Maven"
+        url = uri("https://maven.blamejared.com/")
+    }
+    maven {
+        name = "CurseMaven"
+        url = uri("https://www.cursemaven.com")
+        content {
+            includeGroup("curse.maven")
+        }
+    }
+}
+
+dependencies {
+    implementation("org.appliedenergistics:appliedenergistics2:${ae2_version}")
+
+    implementation("com.hrznstudio:titanium:${titanium_version}")
+    implementation("com.buuz135:industrialforegoing:${industrialforegoing_version}")
+    implementation("vazkii.patchouli:Patchouli:${patchouli_version}")
+    implementation("curse.maven:industrial-foregoing-souls-904394:${if_souls_file_id}")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+sourceSets {
+    main {
+        resources {
+            srcDir("src/generated/resources")
+        }
+    }
+}
+
+neoForge {
+    version = neoforge_version
+
+    mods {
+        ae2souls {
+            sourceSet(sourceSets.main)
+        }
+    }
+
+    runs {
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+        client {
+            client()
+            systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
+        }
+        server {
+            server()
+            programArgument("--nogui")
+            systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
+        }
+        data {
+            data()
+            programArguments.addAll(
+                    "--mod", mod_id,
+                    "--all",
+                    "--output", file("src/generated/resources/").getAbsolutePath(),
+                    "--existing", file("src/main/resources/").getAbsolutePath()
+            )
+        }
+        gametest {
+            type = "gameTestServer"
+            gameDirectory = project.file("build/gametest")
+            systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
+        }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods.ae2souls
+    }
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}
+
+tasks.withType(ProcessResources).configureEach {
+    def replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neoforge_version_range : neoforge_version_range,
+            loader_version_range   : loader_version_range,
+            ae2_version_range      : ae2_version_range,
+            ifsouls_version_range  : ifsouls_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+    inputs.properties(replaceProperties)
+
+    filesMatching(["META-INF/neoforge.mods.toml"]) {
+        expand(replaceProperties)
+    }
+}

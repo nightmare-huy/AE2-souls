@@ -1,1 +1,37 @@
-# AE2-souls
+# AE2: Souls
+
+**AE2: Souls** is a NeoForge **1.21.1** addon bridging **Applied Energistics 2** and **Industrial Foregoing: Souls**.
+
+## Features
+
+- **Native AE2 Soul Key (`ae2souls:soul`) & Key Type (`ae2souls:souls`)**
+  - Custom soul icon rendering in ME terminals, storage monitors, patterns, and filter slots.
+  - Configurable bytes-to-souls density (`soulsPerByte`, default `8`) and bus transfer rate (`soulsPerOperation`, default `4`).
+- **ME Soul Storage Cells (`1k`, `4k`, `16k`, `64k`, `256k`) & Cell Housing**
+  - Dedicated `1`-type soul storage cells crafted with Quartz Glass, Redstone, Plastic, Echo Shard, and standard AE2 Cell Components.
+  - Supports **Inverter Card**, **Void Card**, **ME Drive** cell indicators, cell disassembly, cell tier upgrades, and **Creative ME Storage Cell** configuration.
+- **Full AE2 Network Transfer & Storage Integration**
+  - **ME Import Bus**: Drains souls from `Soul Laser Base` (`UP` face), `SoulCapabilities.BLOCK` handlers, or Titanium `SoulNetwork` blocks.
+  - **ME Export Bus**: Inserts souls into `Soul Pipe` networks and `Soul Surge` blocks while respecting network capacity and rejecting `Soul Surge` nozzle faces (`FACING_ALL.getOpposite()`).
+  - **ME Storage Bus**: Exposes external `ISoulHandler` blocks and `SoulNetwork` networks directly to AE2 storage (respecting extract-only filters and capacity limits).
+  - **ME Interface & ME Pattern Provider**: Exposes `SoulCapabilities.BLOCK` (`ISoulHandler`) adapters via `AECapabilities.GENERIC_INTERNAL_INV` so `Soul Pipe`s and compatible machines can extract or insert souls directly.
+  - **Terminal & Filter Slots**: Right-click non-empty Soul Storage Cells onto filter slots or interact in ME Terminals without creating or duplicating souls.
+- **Localization**: Includes `en_us` and `ru_ru` translations.
+
+## Building & Testing
+
+Requires **Java 21** and Minecraft **1.21.1** / NeoForge **21.1.172**:
+
+```bash
+# Generate recipes, item models, tags, and language files
+./gradlew runData
+
+# Run JUnit 5 unit tests
+./gradlew test
+
+# Run NeoForge in-world GameTests
+./gradlew runGametest
+
+# Build the mod JAR
+./gradlew build
+```

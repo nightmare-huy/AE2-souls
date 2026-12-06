@@ -1,5 +1,7 @@
 package dev.ae2souls;
 
+import java.util.Arrays;
+
 import com.buuz135.industrialforegoingsouls.capabilities.SoulCapabilities;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -112,6 +114,10 @@ public class AE2Souls {
     }
 
     private static void onRegisterGameTests(RegisterGameTestsEvent event) {
-        event.register(AE2SoulsGameTests.class);
+        var enabledNamespaces = System.getProperty("neoforge.enabledGameTestNamespaces", "");
+        if (Boolean.getBoolean("neoforge.enableGameTest")
+                || Arrays.asList(enabledNamespaces.split(",")).contains(MOD_ID)) {
+            event.register(AE2SoulsGameTests.class);
+        }
     }
 }

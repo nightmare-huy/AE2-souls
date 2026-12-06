@@ -55,6 +55,10 @@ sourceSets {
             srcDir("src/generated/resources")
         }
     }
+    screenshot {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
 }
 
 neoForge {
@@ -64,6 +68,9 @@ neoForge {
         ae2souls {
             sourceSet(sourceSets.main)
         }
+        ae2souls_screenshot {
+            sourceSet(sourceSets.screenshot)
+        }
     }
 
     runs {
@@ -72,15 +79,18 @@ neoForge {
         }
         client {
             client()
+            loadedMods = [mods.ae2souls]
             systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
         }
         server {
             server()
+            loadedMods = [mods.ae2souls]
             programArgument("--nogui")
             systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
         }
         data {
             data()
+            loadedMods = [mods.ae2souls]
             programArguments.addAll(
                     "--mod", mod_id,
                     "--all",
@@ -90,14 +100,25 @@ neoForge {
         }
         gametest {
             type = "gameTestServer"
+            loadedMods = [mods.ae2souls]
             gameDirectory = project.file("build/gametest")
             systemProperty("neoforge.enabledGameTestNamespaces", mod_id)
+        }
+        screenshot {
+            client()
+            sourceSet = sourceSets.screenshot
+            loadedMods = [mods.ae2souls, mods.ae2souls_screenshot]
+            gameDirectory = project.file("build/screenshot-run")
+            programArguments.addAll("--width", "1280", "--height", "720")
+            systemProperty("ae2souls.screenshot.enabled", "true")
+            systemProperty("ae2souls.screenshot.dir", project.file("build/screenshots").getAbsolutePath())
         }
     }
 
     unitTest {
         enable()
         testedMod = mods.ae2souls
+        loadedMods = [mods.ae2souls]
     }
 }
 
@@ -109,7 +130,7 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
 }
 
-tasks.withType(ProcessResources).configureEach {
+tasks.named("processResources", ProcessResources).configure {
     def replaceProperties = [
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,

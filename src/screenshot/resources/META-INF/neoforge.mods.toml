@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "ae2souls_screenshot"
+version = "1.0.0"
+displayName = "AE2: Souls Screenshot Runner"
+description = '''Isolated dev-only client runner for capturing real in-game AE2: Souls screenshots.'''
+
+[[dependencies.ae2souls_screenshot]]
+modId = "ae2souls"
+type = "required"
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "CLIENT"

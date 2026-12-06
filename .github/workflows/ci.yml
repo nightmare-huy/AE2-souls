@@ -19,6 +19,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,13 +48,61 @@ jobs:
       - name: Build mod jar
         run: ./gradlew build --no-daemon -x test 2>&1 | tee /tmp/ci-build.log; exit ${PIPESTATUS[0]}
 
-      - name: Publish CI diagnostics check run
+      - name: Install headless OpenGL and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri optipng
+
+      - name: Capture in-game screenshots
+        run: |
+          rm -rf build/screenshots build/screenshot-run/saves
+          timeout 240s bash -c 'DRI_PRIME=0 xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runScreenshot --no-daemon' 2>&1 | tee /tmp/ci-screenshot.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Verify and optimize captured screenshots
+        run: |
+          ls -lh build/screenshots/
+          for f in 01_world_showcase.png 02_creative_tab.png 03_me_drive.png 04_me_terminal.png 05_recipe_housing.png 06_recipe_cell_256k.png; do
+            test -s "build/screenshots/$f"
+          done
+          optipng -o2 build/screenshots/*.png
+          ls -lh build/screenshots/
+
+      - name: Publish CI diagnostics and screenshots check runs
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import glob, json, os, urllib.request
+          import base64, glob, hashlib, json, math, os, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          token = os.environ["GH_TOKEN"]
+
+          def post_check(name, title, summary, text, conclusion="neutral"):
+              payload = json.dumps({
+                  "name": name,
+                  "head_sha": sha,
+                  "status": "completed",
+                  "conclusion": conclusion,
+                  "output": {
+                      "title": title,
+                      "summary": summary,
+                      "text": text,
+                  },
+              }).encode("utf-8")
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/check-runs",
+                  data=payload,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(req) as resp:
+                  print(f"Published {name}: {resp.status}")
 
           sections = []
           for name, path in [
@@ -61,47 +110,56 @@ jobs:
               ("test", "/tmp/ci-test.log"),
               ("runGametest", "/tmp/ci-gametest.log"),
               ("build", "/tmp/ci-build.log"),
+              ("runScreenshot", "/tmp/ci-screenshot.log"),
           ]:
               if os.path.exists(path):
                   with open(path, "r", errors="replace") as f:
                       txt = f.read()
-                  sections.append(f"## {name}\n```\n{txt[-8000:]}\n```")
+                  sections.append(f"## {name}\n```\n{txt[-7000:]}\n```")
 
           for xml in sorted(glob.glob("build/test-results/test/TEST-*.xml")):
               with open(xml, "r", errors="replace") as f:
-                  sections.append(f"## {xml}\n```xml\n{f.read()[:6000]}\n```")
+                  sections.append(f"## {xml}\n```xml\n{f.read()[:5000]}\n```")
 
-          if os.path.exists("build/gametest/logs/latest.log"):
-              with open("build/gametest/logs/latest.log", "r", errors="replace") as f:
-                  sections.append(f"## gametest latest.log\n```\n{f.read()[-8000:]}\n```")
+          for label, log_path in [
+              ("gametest latest.log", "build/gametest/logs/latest.log"),
+              ("screenshot latest.log", "build/screenshot-run/logs/latest.log"),
+          ]:
+              if os.path.exists(log_path):
+                  with open(log_path, "r", errors="replace") as f:
+                      sections.append(f"## {label}\n```\n{f.read()[-8000:]}\n```")
 
-          body_text = "\n\n".join(sections)[:60000]
-          payload = json.dumps({
-              "name": "CI Diagnostics",
-              "head_sha": os.environ["GITHUB_SHA"],
-              "status": "completed",
-              "conclusion": "neutral",
-              "output": {
-                  "title": "CI Step Logs & Test Results",
-                  "summary": "Captured logs from Gradle runData, test, runGametest, and build.",
-                  "text": body_text,
-              },
-          }).encode("utf-8")
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          req = urllib.request.Request(
-              f"https://api.github.com/repos/{repo}/check-runs",
-              data=payload,
-              headers={
-                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                  "Accept": "application/vnd.github+json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  "Content-Type": "application/json",
-              },
-              method="POST",
+          post_check(
+              "CI Diagnostics",
+              "CI Step Logs & Test Results",
+              "Captured logs from Gradle runData, test, runGametest, build, and runScreenshot.",
+              "\n\n".join(sections)[:60000],
           )
-          with urllib.request.urlopen(req) as resp:
-              print("Published CI Diagnostics:", resp.status)
+
+          CHUNK = 48000
+          for png_path in sorted(glob.glob("build/screenshots/*.png")):
+              fname = os.path.basename(png_path)
+              with open(png_path, "rb") as f:
+                  raw = f.read()
+              digest = hashlib.sha256(raw).hexdigest()
+              b64 = base64.b64encode(raw).decode("ascii")
+              parts = max(1, math.ceil(len(b64) / CHUNK))
+              for idx in range(parts):
+                  chunk = b64[idx * CHUNK : (idx + 1) * CHUNK]
+                  body = (
+                      f"FILENAME={fname}\n"
+                      f"PART={idx + 1}/{parts}\n"
+                      f"BYTES={len(raw)}\n"
+                      f"SHA256={digest}\n"
+                      f"---BEGIN BASE64---\n{chunk}\n---END BASE64---\n"
+                  )
+                  post_check(
+                      f"Screenshot {fname} [{idx + 1}/{parts}]",
+                      f"{fname} part {idx + 1}/{parts}",
+                      f"In-game screenshot {fname} ({len(raw)} bytes, sha256={digest[:12]})",
+                      body,
+                      conclusion="success",
+                  )
           PY
 
       - name: Upload build & test artifacts
@@ -114,5 +172,7 @@ jobs:
             build/test-results/
             build/reports/tests/
             build/gametest/logs/
+            build/screenshots/
+            build/screenshot-run/logs/
             src/generated/resources/
           if-no-files-found: warn

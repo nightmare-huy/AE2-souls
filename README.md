@@ -18,6 +18,20 @@
   - **Terminal & Filter Slots**: Right-click non-empty Soul Storage Cells onto filter slots or interact in ME Terminals without creating or duplicating souls.
 - **Localization**: Includes `en_us` and `ru_ru` translations.
 
+## Screenshots
+
+| World Showcase | Creative Tab |
+| --- | --- |
+| ![World Showcase](docs/screenshots/01_world_showcase.png) | ![Creative Tab](docs/screenshots/02_creative_tab.png) |
+
+| ME Drive | ME Terminal |
+| --- | --- |
+| ![ME Drive](docs/screenshots/03_me_drive.png) | ![ME Terminal](docs/screenshots/04_me_terminal.png) |
+
+| ME Soul Cell Housing Recipe | 256k ME Soul Storage Cell Recipe |
+| --- | --- |
+| ![ME Soul Cell Housing Recipe](docs/screenshots/05_recipe_housing.png) | ![256k ME Soul Storage Cell Recipe](docs/screenshots/06_recipe_cell_256k.png) |
+
 ## Building & Testing
 
 Requires **Java 21** and Minecraft **1.21.1** / NeoForge **21.1.172**:

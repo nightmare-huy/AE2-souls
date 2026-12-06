@@ -35,6 +35,18 @@
 | --- | --- |
 | ![16k ME Soul Storage Cell Recipe](docs/screenshots/05_recipe_cell_16k.png) | ![256k Cell Dissolution Chamber](docs/screenshots/06_recipe_cell_256k_dissolution.png) |
 
+## Installation
+
+Download the latest **`ae2souls-*.jar`** from [GitHub Releases](https://github.com/nightmare-huy/AE2-souls/releases) and place it into your Minecraft `mods/` directory.
+
+### Requirements
+
+- **Minecraft**: `1.21.1`
+- **NeoForge**: `21.1.65+` (tested on `21.1.172`)
+- **Applied Energistics 2**: `19.2.0+` (`< 20.0.0`)
+- **Industrial Foregoing** (with **Titanium**)
+- **Industrial Foregoing: Souls**: `1.10+`
+
 ## Building & Testing
 
 Requires **Java 21** and Minecraft **1.21.1** / NeoForge **21.1.172**:

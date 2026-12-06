@@ -166,7 +166,9 @@ public final class AE2SoulsGameTests {
         buildStoneFloor(helper);
 
         // Surge at (3, 1, 3) with FACING_ALL = NORTH: nozzle points SOUTH (to z=4), valid back face is NORTH (to z=2).
+        // Adjacent redstone block at EAST keeps SoulSurge disabled even after neighborChanged runs.
         var surgePos = new BlockPos(3, 1, 3);
+        helper.setBlock(surgePos.east(), Blocks.REDSTONE_BLOCK);
         var surgeState = IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()
                 .defaultBlockState()
                 .setValue(RotatableBlock.FACING_ALL, Direction.NORTH)
@@ -194,6 +196,7 @@ public final class AE2SoulsGameTests {
 
         // Separate Soul Surge at (3, 1, 6) with nozzle pointing NORTH (towards z=5) tested from nozzle side.
         var surge2Pos = new BlockPos(3, 1, 6);
+        helper.setBlock(surge2Pos.east(), Blocks.REDSTONE_BLOCK);
         var surge2State = IndustrialForegoingSouls.SOUL_SURGE_BLOCK.block().get()
                 .defaultBlockState()
                 .setValue(RotatableBlock.FACING_ALL, Direction.SOUTH)
@@ -256,32 +259,27 @@ public final class AE2SoulsGameTests {
         var storageBus = PartHelper.setPart(level, cableAbs, Direction.EAST, null, AEParts.STORAGE_BUS.asItem());
         check(storageBus != null, "Storage bus failed to attach");
 
-        helper.startSequence()
-                .thenIdle(5)
-                .thenExecute(() -> {
-                    var network = getSoulNetwork(helper, pipe1Pos);
-                    check(network.getMaxSouls() == 8, "Expected 2-pipe network capacity 8, got " + network.getMaxSouls());
-                    network.addSouls(level, 3);
-                })
-                .thenIdle(15)
-                .thenExecute(() -> {
-                    var grid = storageBus.getMainNode().getGrid();
-                    check(grid != null && storageBus.getMainNode().isOnline(), "Storage bus grid offline");
+        var initialNetwork = getSoulNetwork(helper, pipe1Pos);
+        check(initialNetwork.getMaxSouls() == 8, "Expected 2-pipe network capacity 8, got " + initialNetwork.getMaxSouls());
+        initialNetwork.addSouls(level, 3);
 
-                    var storage = grid.getStorageService().getInventory();
-                    long visible = storage.getAvailableStacks().get(SoulKey.INSTANCE);
-                    check(visible == 3, "Expected Storage Bus to report 3 souls, got " + visible);
+        helper.succeedWhen(() -> {
+            var grid = storageBus.getMainNode().getGrid();
+            check(grid != null && storageBus.getMainNode().isOnline(), "Storage bus grid offline");
 
-                    long extracted = storage.extract(SoulKey.INSTANCE, 2, Actionable.MODULATE, SOURCE);
-                    check(extracted == 2, "Expected to extract 2 souls via Storage Bus, got " + extracted);
+            var storage = grid.getStorageService().getInventory();
+            long visible = storage.getAvailableStacks().get(SoulKey.INSTANCE);
+            check(visible == 3, "Expected Storage Bus to report 3 souls, got " + visible);
 
-                    long inserted = storage.insert(SoulKey.INSTANCE, 10, Actionable.MODULATE, SOURCE);
-                    check(inserted == 7, "Expected Storage Bus insert to cap at 7 (1 + 7 = 8), got " + inserted);
+            long extracted = storage.extract(SoulKey.INSTANCE, 2, Actionable.MODULATE, SOURCE);
+            check(extracted == 2, "Expected to extract 2 souls via Storage Bus, got " + extracted);
 
-                    var network = getSoulNetwork(helper, pipe1Pos);
-                    check(network.getSoulAmount() == 8, "Expected SoulNetwork at 8, got " + network.getSoulAmount());
-                })
-                .thenSucceed();
+            long inserted = storage.insert(SoulKey.INSTANCE, 10, Actionable.MODULATE, SOURCE);
+            check(inserted == 7, "Expected Storage Bus insert to cap at 7 (1 + 7 = 8), got " + inserted);
+
+            var network = getSoulNetwork(helper, pipe1Pos);
+            check(network.getSoulAmount() == 8, "Expected SoulNetwork at 8, got " + network.getSoulAmount());
+        });
     }
 
     @GameTest(templateNamespace = AE2Souls.MOD_ID, template = TEMPLATE, timeoutTicks = 120)
